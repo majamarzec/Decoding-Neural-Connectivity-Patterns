@@ -17,3 +17,7 @@ commands.txt
 test_notebooks/
 linear_probing/legacy
 deep_models_old/
+evaluation/legacy/
+evaluation/bad_results/
+evaluation/runs/
+evaluation/run_split7_queue.sh

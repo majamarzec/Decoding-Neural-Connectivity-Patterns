@@ -45,31 +45,23 @@ def _probe_instances(rep, W, y, device, fit_kw):
     return rows, {"model": model, "X_val": np.concatenate(W["val"])}
 
 
-def _probe_abmil(rep, W, y, device, variants, seeds, abmil_kw):
-    """PROBE 3: gated-attention MIL on bags, bag labels only. One row per (variant, seed); the best-validation
-    seed's model is returned per variant. Returns (rows, {variant: model})."""
+def _probe_abmil(rep, W, y, device, variants, abmil_kw):
+    """PROBE 3: gated-attention MIL on bags, bag labels only. Returns (rows, {variant: model})."""
     val_score, test_score = abmil_scorer(W["val"]), abmil_scorer(W["test"])
     rows, models = [], {}
     for tag, hidden in variants.items():
-        best = None
-        for seed in seeds:
-            m, v_auc, ep = fit_abmil(W["train"], y["train"], val_score, y["val"],
-                                     hidden=hidden, seed=seed, device=device, **abmil_kw)
-            row = report(rep, tag, m, v_auc, ep, test_score, y["test"])
-            row["Seed"] = seed
-            rows.append(row)
-            if best is None or v_auc > best[0]:
-                best = (v_auc, m)
-        models[tag] = best[1]  # type:ignore
+        m, v_auc, ep = fit_abmil(W["train"], y["train"], val_score, y["val"], hidden=hidden, device=device, **abmil_kw)
+        rows.append(report(rep, tag, m, v_auc, ep, test_score, y["test"]))
+        models[tag] = m
     return rows, models
 
 
 def run_nn_probes(bags, representations, y_train, y_val, y_test, return_artifacts=False,
-                  abmil_variants=DEFAULT_ABMIL_VARIANTS, abmil_kw=None, abmil_seeds=(0,), device=None, **fit_kw):
+                  abmil_variants=DEFAULT_ABMIL_VARIANTS, abmil_kw=None, device=None, **fit_kw):
     """bags[rep][split] = list of (n_windows, d) arrays, split in train / val / test.
     fit_kw goes to the linear probes (training.fit_probe); abmil_kw goes to training.fit_abmil.
     Pass abmil_variants={} to skip the attention probes. device=None -> device.get_device().
-    Returns rows (list of dicts; one per probe/readout, ABMIL also per seed), plus artifacts
+    Returns rows (list of dicts; one per probe/readout), plus artifacts
     {rep: {"model", "X_val", <abmil variant>: model}} if return_artifacts."""
     abmil_kw = abmil_kw or {}
     y = {"train": y_train, "val": y_val, "test": y_test}
@@ -80,7 +72,7 @@ def run_nn_probes(bags, representations, y_train, y_val, y_test, return_artifact
         rows += _probe_pooled(rep, W, y, device, fit_kw)
         inst_rows, artifacts[rep] = _probe_instances(rep, W, y, device, fit_kw)
         rows += inst_rows
-        abmil_rows, abmil_models = _probe_abmil(rep, W, y, device, abmil_variants, abmil_seeds, abmil_kw)
+        abmil_rows, abmil_models = _probe_abmil(rep, W, y, device, abmil_variants, abmil_kw)
         rows += abmil_rows
         artifacts[rep].update(abmil_models)
     return (rows, artifacts) if return_artifacts else rows
